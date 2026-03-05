@@ -75,6 +75,7 @@ def render_sources(hits):
                 "source": src,
                 "heading": title,
                 "chunk_id": h.idx,
+                "week": h.week,
                 "score": h.score,
                 "chars": len(txt),
                 "truncated": (len((h.text or "")) > RAG.MAX_CHARS_PER_CHUNK),
@@ -188,6 +189,7 @@ def ask():
     q = (data.get("question") or "").strip()
     include_extra = bool(data.get("include_extra", RAG.INCLUDE_EXTRA_DEFAULT))
     extra_mode = (data.get("extra_mode") or RAG.EXTRA_MODE_DEFAULT).lower()
+    raw_week = data.get("week")
 
     if not q:
         return jsonify(error="Missing 'question'"), 400
@@ -195,6 +197,12 @@ def ask():
         return jsonify(error="Question too long"), 400
     if extra_mode not in ("auto", "always", "never"):
         return jsonify(error="extra_mode must be one of: auto, always, never"), 400
+    try:
+        week = int(raw_week)
+    except (TypeError, ValueError):
+        return jsonify(error="Missing or invalid 'week'"), 400
+    if week < 1:
+        return jsonify(error="week must be >= 1"), 400
 
     extra_answer_raw = ""
     extra_answer = None
@@ -203,7 +211,11 @@ def ask():
     # 1) Retrieve from notes
     q_emb = embed_texts([q])[0]
     top_k = int(data.get("top_k", RAG.TOP_K_DEFAULT))
-    hits = retriever.search(q_emb, top_k=top_k, log_hits=True)
+    candidate_k = max(top_k, top_k * 3)
+    hits = retriever.search(q_emb, top_k=candidate_k, log_hits=True)
+    hits = [h for h in hits if (h.week is None or h.week == 0 or h.week <= week)]
+    if len(hits) > top_k:
+        hits = hits[:top_k]
     sources, source_blocks = render_sources(hits)
     retrieval_coverage = detect_coverage(hits)
     
@@ -304,4 +316,3 @@ def ask():
         "coverage": coverage,
         "sources": sources,
     })
-

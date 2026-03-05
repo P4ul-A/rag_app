@@ -21,6 +21,7 @@ class Hit:
     text: str
     source: str
     heading: str | None = None
+    week: int | None = None
 
 
 class Retriever:
@@ -68,6 +69,7 @@ class Retriever:
                 text=c.get("text", ""),
                 source=c.get("source", c.get("path", "")),
                 heading=c.get("heading"),
+                week=c.get("week"),
             )
             hits.append(hit)
 
